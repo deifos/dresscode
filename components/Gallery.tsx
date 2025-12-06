@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Images, X, Download, Trash2, Clock } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useTryOn } from "@/lib/context/TryOnContext";
 import { removeFromGallery } from "@/lib/services/storage";
@@ -60,6 +61,7 @@ export function Gallery() {
       URL.revokeObjectURL(url);
     } catch (error) {
       console.error("Failed to download image:", error);
+      toast.error("Failed to download image");
     }
   };
 

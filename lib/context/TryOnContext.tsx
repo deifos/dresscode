@@ -87,6 +87,8 @@ export function TryOnProvider({ children }: { children: ReactNode }) {
 
   // Track if initial load is complete to avoid saving during load
   const isInitializedRef = useRef(false);
+  // Track object URLs created during initial load for cleanup
+  const initialObjectUrlsRef = useRef<string[]>([]);
 
   // Load saved data on mount
   useEffect(() => {
@@ -97,18 +99,23 @@ export function TryOnProvider({ children }: { children: ReactNode }) {
         if (savedUserPhoto) {
           setUserPhotoState(savedUserPhoto);
           const previewUrl = URL.createObjectURL(savedUserPhoto);
+          initialObjectUrlsRef.current.push(previewUrl);
           setUserPhotoPreview(previewUrl);
-          setCurrentImageUrl(previewUrl);
+          setCurrentImageUrl(previewUrl); // Reuse same URL
         }
 
         // Load wardrobe items
         const savedWardrobeItems = loadWardrobeItems();
         if (savedWardrobeItems.length > 0) {
-          const items: WardrobeItem[] = savedWardrobeItems.map((item) => ({
-            id: item.id,
-            file: item.file,
-            previewUrl: URL.createObjectURL(item.file),
-          }));
+          const items: WardrobeItem[] = savedWardrobeItems.map((item) => {
+            const previewUrl = URL.createObjectURL(item.file);
+            initialObjectUrlsRef.current.push(previewUrl);
+            return {
+              id: item.id,
+              file: item.file,
+              previewUrl,
+            };
+          });
           setWardrobeItems(items);
         }
 
@@ -123,6 +130,11 @@ export function TryOnProvider({ children }: { children: ReactNode }) {
     };
 
     loadSavedData();
+
+    // Cleanup object URLs on unmount
+    return () => {
+      initialObjectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    };
   }, []);
 
   // Save user photo when it changes
