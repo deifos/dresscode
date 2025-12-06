@@ -5,6 +5,8 @@ import {
   useContext,
   useState,
   useCallback,
+  useEffect,
+  useRef,
   ReactNode,
 } from "react";
 import {
@@ -12,6 +14,13 @@ import {
   TryOnResult,
   QueueUpdate,
 } from "@/lib/services/tryon";
+import {
+  saveUserPhoto,
+  loadUserPhoto,
+  clearUserPhoto,
+  saveWardrobeItems,
+  loadWardrobeItems,
+} from "@/lib/services/storage";
 
 export interface WardrobeItem {
   id: number;
@@ -33,6 +42,8 @@ export interface TryOnState {
   error: string | null;
   // Track if selection changed since last generation
   hasSelectionChanged: boolean;
+  // Loading state for initial data
+  isLoading: boolean;
 }
 
 export interface TryOnContextValue extends TryOnState {
@@ -56,16 +67,76 @@ export function TryOnProvider({ children }: { children: ReactNode }) {
   const [result, setResult] = useState<TryOnResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [hasSelectionChanged, setHasSelectionChanged] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+
+  // Track if initial load is complete to avoid saving during load
+  const isInitializedRef = useRef(false);
+
+  // Load saved data on mount
+  useEffect(() => {
+    const loadSavedData = () => {
+      try {
+        // Load user photo
+        const savedUserPhoto = loadUserPhoto();
+        if (savedUserPhoto) {
+          setUserPhotoState(savedUserPhoto);
+          setUserPhotoPreview(URL.createObjectURL(savedUserPhoto));
+        }
+
+        // Load wardrobe items
+        const savedWardrobeItems = loadWardrobeItems();
+        if (savedWardrobeItems.length > 0) {
+          const items: WardrobeItem[] = savedWardrobeItems.map((item) => ({
+            id: item.id,
+            file: item.file,
+            previewUrl: URL.createObjectURL(item.file),
+          }));
+          setWardrobeItems(items);
+        }
+      } catch (err) {
+        console.error("Failed to load saved data:", err);
+      } finally {
+        setIsLoading(false);
+        isInitializedRef.current = true;
+      }
+    };
+
+    loadSavedData();
+  }, []);
+
+  // Save user photo when it changes
+  useEffect(() => {
+    if (!isInitializedRef.current) return;
+
+    if (userPhoto) {
+      saveUserPhoto(userPhoto);
+    } else {
+      clearUserPhoto();
+    }
+  }, [userPhoto]);
+
+  // Save wardrobe items when they change
+  useEffect(() => {
+    if (!isInitializedRef.current) return;
+
+    const itemsToSave = wardrobeItems.map((item) => ({
+      id: item.id,
+      file: item.file,
+    }));
+    saveWardrobeItems(itemsToSave);
+  }, [wardrobeItems]);
 
   const setUserPhoto = useCallback((file: File | null) => {
     // Revoke previous preview URL
-    if (userPhotoPreview) {
-      URL.revokeObjectURL(userPhotoPreview);
-    }
+    setUserPhotoPreview((prev) => {
+      if (prev) {
+        URL.revokeObjectURL(prev);
+      }
+      return file ? URL.createObjectURL(file) : null;
+    });
 
     setUserPhotoState(file);
-    setUserPhotoPreview(file ? URL.createObjectURL(file) : null);
-  }, [userPhotoPreview]);
+  }, []);
 
   const addWardrobeItems = useCallback((files: File[]) => {
     const newItems: WardrobeItem[] = files.map((file) => ({
@@ -73,7 +144,17 @@ export function TryOnProvider({ children }: { children: ReactNode }) {
       file,
       previewUrl: URL.createObjectURL(file),
     }));
-    setWardrobeItems((prev) => [...prev, ...newItems]);
+    setWardrobeItems((prev) => {
+      // Limit to 20 items total
+      const combined = [...prev, ...newItems];
+      if (combined.length > 20) {
+        // Remove oldest items and revoke their URLs
+        const toRemove = combined.slice(0, combined.length - 20);
+        toRemove.forEach((item) => URL.revokeObjectURL(item.previewUrl));
+        return combined.slice(-20);
+      }
+      return combined;
+    });
   }, []);
 
   const removeWardrobeItem = useCallback((id: number) => {
@@ -159,6 +240,7 @@ export function TryOnProvider({ children }: { children: ReactNode }) {
     result,
     error,
     hasSelectionChanged,
+    isLoading,
     setUserPhoto,
     addWardrobeItems,
     removeWardrobeItem,
