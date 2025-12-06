@@ -11,15 +11,7 @@ export function Header() {
                 </h1>
             </div>
             <div className="flex flex-1 items-center justify-end gap-6 text-[#4A3728]">
-                <Link href="#" className="text-sm font-medium hover:opacity-80">
-                    Gallery
-                </Link>
-                <Link href="#" className="text-sm font-medium hover:opacity-80">
-                    Share
-                </Link>
-                <button className="rounded-full border border-[#4A3728] p-1 hover:bg-[#4A3728]/5">
-                    <User className="h-5 w-5" />
-                </button>
+                {/* Links removed as per request */}
             </div>
         </header>
     );
