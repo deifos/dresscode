@@ -1,10 +1,12 @@
 "use client";
 
-import { Upload, Check, Trash2, Camera, Plus } from "lucide-react";
-import { useRef, useState, ChangeEvent } from "react";
+import { Check, Trash2, Camera, Plus } from "lucide-react";
+import { useRef, useState, useEffect, ChangeEvent } from "react";
+import { toast } from "sonner";
 import { useTryOn } from "@/lib/context/TryOnContext";
 import { ImageSourcePicker } from "@/components/ImageSourcePicker";
 import { CameraCapture } from "@/components/CameraCapture";
+import { validateImageDimensions, MIN_IMAGE_DIMENSION, getFileHash } from "@/lib/services/storage";
 
 export function UserPhotoUploader() {
     const { userPhotoPreview, setUserPhoto } = useTryOn();
@@ -26,14 +28,26 @@ export function UserPhotoUploader() {
         setShowCamera(true);
     };
 
-    const handleCameraCapture = (file: File) => {
+    const handleCameraCapture = async (file: File) => {
+        const { valid, dimensions } = await validateImageDimensions(file);
+        if (!valid) {
+            toast.error(`Image too small (${dimensions.width}×${dimensions.height}). Minimum size is ${MIN_IMAGE_DIMENSION}×${MIN_IMAGE_DIMENSION} pixels.`);
+            setShowCamera(false);
+            return;
+        }
         setUserPhoto(file);
         setShowCamera(false);
     };
 
-    const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (file) {
+            const { valid, dimensions } = await validateImageDimensions(file);
+            if (!valid) {
+                toast.error(`Image too small (${dimensions.width}×${dimensions.height}). Minimum size is ${MIN_IMAGE_DIMENSION}×${MIN_IMAGE_DIMENSION} pixels.`);
+                e.target.value = "";
+                return;
+            }
             setUserPhoto(file);
         }
         e.target.value = "";
@@ -75,13 +89,8 @@ export function UserPhotoUploader() {
 
                 {/* Hover Overlay */}
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/40 opacity-0 backdrop-blur-[2px] transition-opacity duration-300 group-hover:opacity-100">
-                    <div className="flex gap-2">
-                        <div className="rounded-full bg-white/20 p-3 text-white backdrop-blur-md">
-                            <Camera className="h-5 w-5" />
-                        </div>
-                        <div className="rounded-full bg-white/20 p-3 text-white backdrop-blur-md">
-                            <Upload className="h-5 w-5" />
-                        </div>
+                    <div className="rounded-full bg-white/20 p-3 text-white backdrop-blur-md">
+                        <Camera className="h-5 w-5" />
                     </div>
                     <span className="text-sm font-medium text-white">
                         {userPhotoPreview ? "Change Photo" : "Add Photo"}
@@ -123,7 +132,21 @@ export function WardrobeGrid() {
     const [itemToDelete, setItemToDelete] = useState<number | null>(null);
     const [showSourcePicker, setShowSourcePicker] = useState(false);
     const [showCamera, setShowCamera] = useState(false);
+    const [existingHashes, setExistingHashes] = useState<Set<string>>(new Set());
     const wardrobeInputRef = useRef<HTMLInputElement>(null);
+
+    // Compute hashes for existing wardrobe items
+    useEffect(() => {
+        const computeHashes = async () => {
+            const hashes = new Set<string>();
+            for (const item of wardrobeItems) {
+                const hash = await getFileHash(item.file);
+                hashes.add(hash);
+            }
+            setExistingHashes(hashes);
+        };
+        computeHashes();
+    }, [wardrobeItems]);
 
     const handleAddClick = () => {
         setShowSourcePicker(true);
@@ -139,15 +162,62 @@ export function WardrobeGrid() {
         setShowCamera(true);
     };
 
-    const handleCameraCapture = (file: File) => {
+    const handleCameraCapture = async (file: File) => {
+        const { valid, dimensions } = await validateImageDimensions(file);
+        if (!valid) {
+            toast.error(`Image too small (${dimensions.width}×${dimensions.height}). Minimum size is ${MIN_IMAGE_DIMENSION}×${MIN_IMAGE_DIMENSION} pixels.`);
+            setShowCamera(false);
+            return;
+        }
+
+        const hash = await getFileHash(file);
+        if (existingHashes.has(hash)) {
+            toast.error("This image is already in your wardrobe.");
+            setShowCamera(false);
+            return;
+        }
+
         addWardrobeItems([file]);
         setShowCamera(false);
     };
 
-    const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
         const files = e.target.files;
         if (files && files.length > 0) {
-            addWardrobeItems(Array.from(files));
+            const validFiles: File[] = [];
+            const invalidFiles: { name: string; width: number; height: number }[] = [];
+            const duplicateFiles: string[] = [];
+            const newHashes = new Set(existingHashes);
+
+            for (const file of Array.from(files)) {
+                const { valid, dimensions } = await validateImageDimensions(file);
+                if (!valid) {
+                    invalidFiles.push({ name: file.name, width: dimensions.width, height: dimensions.height });
+                    continue;
+                }
+
+                const hash = await getFileHash(file);
+                if (existingHashes.has(hash) || newHashes.has(hash)) {
+                    duplicateFiles.push(file.name);
+                    continue;
+                }
+
+                newHashes.add(hash);
+                validFiles.push(file);
+            }
+
+            if (invalidFiles.length > 0) {
+                const names = invalidFiles.map(f => `${f.name} (${f.width}×${f.height})`).join(", ");
+                toast.error(`${invalidFiles.length} image(s) too small: ${names}. Minimum size is ${MIN_IMAGE_DIMENSION}×${MIN_IMAGE_DIMENSION} pixels.`);
+            }
+
+            if (duplicateFiles.length > 0) {
+                toast.error(`${duplicateFiles.length} duplicate image(s) skipped: ${duplicateFiles.join(", ")}`);
+            }
+
+            if (validFiles.length > 0) {
+                addWardrobeItems(validFiles);
+            }
         }
         e.target.value = "";
     };
@@ -213,6 +283,7 @@ export function WardrobeGrid() {
                     </span>
                 )}
             </div>
+            <div className="max-h-[280px] overflow-y-auto pr-1">
             <div className="grid grid-cols-4 gap-2">
                 <button
                     onClick={handleAddClick}
@@ -259,6 +330,7 @@ export function WardrobeGrid() {
                         </div>
                     );
                 })}
+            </div>
             </div>
 
             {/* Source Picker Modal */}

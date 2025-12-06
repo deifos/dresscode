@@ -8,6 +8,12 @@ export interface TryOnInput {
   prompt?: string;
 }
 
+export interface TryOnFromUrlInput {
+  imageUrl: string;
+  clothingItems: File[];
+  prompt?: string;
+}
+
 export interface TryOnResult {
   imageUrl: string;
   requestId: string;
@@ -59,6 +65,54 @@ export async function generateTryOn(
   // Upload all images in parallel - user photo first, then clothing items
   const allFiles = [input.userPhoto, ...input.clothingItems];
   const imageUrls = await uploadImages(allFiles);
+
+  // Build prompt with dynamic image references
+  const prompt = input.prompt || buildPrompt(input.clothingItems.length);
+
+  const result = await fal.subscribe("fal-ai/kling-image/o1", {
+    input: {
+      prompt,
+      image_urls: imageUrls,
+      aspect_ratio: "9:16",
+      num_images: 1,
+      output_format: "png",
+      resolution: "1K",
+    },
+    logs: true,
+    onQueueUpdate: (update) => {
+      if (onQueueUpdate) {
+        onQueueUpdate({
+          status: update.status as QueueStatus,
+          logs: "logs" in update ? update.logs : undefined,
+        });
+      }
+    },
+  });
+
+  // Extract the image URL from the result
+  const data = result.data as { images?: { url: string }[] };
+  const generatedImageUrl = data.images?.[0]?.url;
+
+  if (!generatedImageUrl) {
+    throw new Error("No image was generated");
+  }
+
+  return {
+    imageUrl: generatedImageUrl,
+    requestId: result.requestId,
+  };
+}
+
+/**
+ * Generates a virtual try-on image using an existing image URL (for iterative generation)
+ */
+export async function generateTryOnFromUrl(
+  input: TryOnFromUrlInput,
+  onQueueUpdate?: (update: QueueUpdate) => void
+): Promise<TryOnResult> {
+  // Upload clothing items only, use the existing URL for the base image
+  const clothingUrls = await uploadImages(input.clothingItems);
+  const imageUrls = [input.imageUrl, ...clothingUrls];
 
   // Build prompt with dynamic image references
   const prompt = input.prompt || buildPrompt(input.clothingItems.length);

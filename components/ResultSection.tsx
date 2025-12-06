@@ -1,9 +1,10 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Loader2, ImageIcon, AlertCircle } from "lucide-react";
+import { Loader2, ImageIcon, AlertCircle, RotateCcw } from "lucide-react";
 import { useTryOn } from "@/lib/context/TryOnContext";
 import { MobileWardrobe } from "@/components/MobileWardrobe";
+import { Gallery } from "@/components/Gallery";
 
 export function ResultSection() {
     const {
@@ -14,9 +15,12 @@ export function ResultSection() {
         canGenerate,
         generate,
         userPhotoPreview,
+        currentImageUrl,
+        isUsingGeneratedImage,
         selectedItemIds,
         wardrobeItems,
         hasSelectionChanged,
+        resetToOriginal,
     } = useTryOn();
 
 
@@ -43,11 +47,12 @@ export function ResultSection() {
         }
 
         // Result state (with optional new selection overlay)
-        if (result?.imageUrl) {
+        if (result?.imageUrl || isUsingGeneratedImage) {
+            const displayUrl = result?.imageUrl || currentImageUrl;
             return (
                 <div className="absolute inset-0 flex h-full w-full items-center justify-center p-4">
                     <img
-                        src={result.imageUrl}
+                        src={displayUrl!}
                         alt="Generated try-on result"
                         className={`max-h-full max-w-full rounded-2xl shadow-sm transition-opacity duration-300 ${hasSelectionChanged ? 'opacity-30' : ''}`}
                     />
@@ -205,11 +210,30 @@ export function ResultSection() {
                     <h3 className="text-lg font-semibold text-neutral-900">
                         Your AI Try-On
                     </h3>
-                    <div className="md:hidden">
-                        <MobileWardrobe />
+                    <div className="flex items-center gap-2">
+                        {/* Reset button - only show when using generated image */}
+                        {isUsingGeneratedImage && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={resetToOriginal}
+                                className="gap-2 text-neutral-600 hover:text-neutral-900"
+                            >
+                                <RotateCcw className="h-4 w-4" />
+                                <span className="hidden sm:inline">Reset</span>
+                            </Button>
+                        )}
+                        {/* Gallery - desktop only */}
+                        <div className="hidden md:block">
+                            <Gallery />
+                        </div>
+                        {/* Mobile wardrobe */}
+                        <div className="md:hidden">
+                            <MobileWardrobe />
+                        </div>
                     </div>
                 </div>
-                <div className={`relative flex-1 min-h-[400px] md:min-h-[550px] w-full overflow-hidden rounded-3xl ${result?.imageUrl ? 'bg-white' : 'bg-[#F5F0E6]'}`}>
+                <div className={`relative flex-1 min-h-[400px] md:min-h-[550px] w-full overflow-hidden rounded-3xl ${(result?.imageUrl || isUsingGeneratedImage) ? 'bg-white' : 'bg-[#F5F0E6]'}`}>
                     {renderResultContent()}
                 </div>
             </div>
@@ -224,7 +248,7 @@ export function ResultSection() {
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                         Generating...
                     </>
-                ) : !userPhotoPreview ? (
+                ) : !userPhotoPreview && !isUsingGeneratedImage ? (
                     "Upload Photo to Start"
                 ) : selectedItemIds.length === 0 ? (
                     "Select Items to Generate"

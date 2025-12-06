@@ -11,6 +11,7 @@ import {
 } from "react";
 import {
   generateTryOn,
+  generateTryOnFromUrl,
   TryOnResult,
   QueueUpdate,
 } from "@/lib/services/tryon";
@@ -20,18 +21,25 @@ import {
   clearUserPhoto,
   saveWardrobeItems,
   loadWardrobeItems,
+  saveToGallery,
+  loadGallery,
+  GalleryItem,
 } from "@/lib/services/storage";
 
 export interface WardrobeItem {
   id: number;
   file: File;
   previewUrl: string;
+  hash?: string;
 }
 
 export interface TryOnState {
-  // User photo
+  // User photo (original)
   userPhoto: File | null;
   userPhotoPreview: string | null;
+  // Current image being used for generation (could be generated result)
+  currentImageUrl: string | null;
+  isUsingGeneratedImage: boolean;
   // Wardrobe
   wardrobeItems: WardrobeItem[];
   selectedItemIds: number[];
@@ -44,6 +52,8 @@ export interface TryOnState {
   hasSelectionChanged: boolean;
   // Loading state for initial data
   isLoading: boolean;
+  // Gallery
+  gallery: GalleryItem[];
 }
 
 export interface TryOnContextValue extends TryOnState {
@@ -52,6 +62,9 @@ export interface TryOnContextValue extends TryOnState {
   removeWardrobeItem: (id: number) => void;
   toggleItemSelection: (id: number) => void;
   generate: () => Promise<void>;
+  resetToOriginal: () => void;
+  refreshGallery: () => void;
+  setGalleryImageAsBase: (imageUrl: string) => void;
   canGenerate: boolean;
 }
 
@@ -60,6 +73,8 @@ const TryOnContext = createContext<TryOnContextValue | null>(null);
 export function TryOnProvider({ children }: { children: ReactNode }) {
   const [userPhoto, setUserPhotoState] = useState<File | null>(null);
   const [userPhotoPreview, setUserPhotoPreview] = useState<string | null>(null);
+  const [currentImageUrl, setCurrentImageUrl] = useState<string | null>(null);
+  const [isUsingGeneratedImage, setIsUsingGeneratedImage] = useState(false);
   const [wardrobeItems, setWardrobeItems] = useState<WardrobeItem[]>([]);
   const [selectedItemIds, setSelectedItemIds] = useState<number[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -68,6 +83,7 @@ export function TryOnProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [hasSelectionChanged, setHasSelectionChanged] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [gallery, setGallery] = useState<GalleryItem[]>([]);
 
   // Track if initial load is complete to avoid saving during load
   const isInitializedRef = useRef(false);
@@ -80,7 +96,9 @@ export function TryOnProvider({ children }: { children: ReactNode }) {
         const savedUserPhoto = loadUserPhoto();
         if (savedUserPhoto) {
           setUserPhotoState(savedUserPhoto);
-          setUserPhotoPreview(URL.createObjectURL(savedUserPhoto));
+          const previewUrl = URL.createObjectURL(savedUserPhoto);
+          setUserPhotoPreview(previewUrl);
+          setCurrentImageUrl(previewUrl);
         }
 
         // Load wardrobe items
@@ -93,6 +111,9 @@ export function TryOnProvider({ children }: { children: ReactNode }) {
           }));
           setWardrobeItems(items);
         }
+
+        // Load gallery
+        setGallery(loadGallery());
       } catch (err) {
         console.error("Failed to load saved data:", err);
       } finally {
@@ -136,6 +157,17 @@ export function TryOnProvider({ children }: { children: ReactNode }) {
     });
 
     setUserPhotoState(file);
+
+    // Reset to original when setting new user photo
+    if (file) {
+      setCurrentImageUrl(URL.createObjectURL(file));
+      setIsUsingGeneratedImage(false);
+      setResult(null);
+      setHasSelectionChanged(false);
+    } else {
+      setCurrentImageUrl(null);
+      setIsUsingGeneratedImage(false);
+    }
   }, []);
 
   const addWardrobeItems = useCallback((files: File[]) => {
@@ -179,24 +211,52 @@ export function TryOnProvider({ children }: { children: ReactNode }) {
       }
       return [...prev, id];
     });
-    // Mark selection as changed if we have a result
-    if (result) {
+    // Mark selection as changed if we have a result or are using a generated image
+    if (result || isUsingGeneratedImage) {
       setHasSelectionChanged(true);
     }
-  }, [result]);
+  }, [result, isUsingGeneratedImage]);
+
+  const resetToOriginal = useCallback(() => {
+    if (userPhotoPreview) {
+      setCurrentImageUrl(userPhotoPreview);
+      setIsUsingGeneratedImage(false);
+      setResult(null);
+      setHasSelectionChanged(false);
+      setSelectedItemIds([]);
+    }
+  }, [userPhotoPreview]);
+
+  const refreshGallery = useCallback(() => {
+    setGallery(loadGallery());
+  }, []);
+
+  const setGalleryImageAsBase = useCallback((imageUrl: string) => {
+    setCurrentImageUrl(imageUrl);
+    setIsUsingGeneratedImage(true);
+    setResult(null);
+    setHasSelectionChanged(false);
+    setSelectedItemIds([]);
+  }, []);
 
   const canGenerate =
-    userPhoto !== null && selectedItemIds.length > 0 && !isGenerating;
+    (userPhoto !== null || isUsingGeneratedImage) &&
+    selectedItemIds.length > 0 &&
+    !isGenerating;
 
   const generate = useCallback(async () => {
-    if (!userPhoto || selectedItemIds.length === 0) {
-      setError("Please select a photo and at least one clothing item");
+    if (selectedItemIds.length === 0) {
+      setError("Please select at least one clothing item");
+      return;
+    }
+
+    if (!userPhoto && !isUsingGeneratedImage) {
+      setError("Please upload a photo first");
       return;
     }
 
     setIsGenerating(true);
     setError(null);
-    setResult(null);
     setGenerationStatus("Uploading images...");
     setHasSelectionChanged(false);
 
@@ -205,34 +265,63 @@ export function TryOnProvider({ children }: { children: ReactNode }) {
         .filter((item) => selectedItemIds.includes(item.id))
         .map((item) => item.file);
 
-      const tryOnResult = await generateTryOn(
-        {
-          userPhoto,
-          clothingItems: selectedClothingFiles,
-        },
-        (update: QueueUpdate) => {
-          if (update.status === "IN_QUEUE") {
-            setGenerationStatus("Waiting in queue...");
-          } else if (update.status === "IN_PROGRESS") {
-            const lastLog = update.logs?.[update.logs.length - 1];
-            setGenerationStatus(lastLog?.message || "Generating your look...");
-          }
+      let tryOnResult: TryOnResult;
+
+      const onQueueUpdate = (update: QueueUpdate) => {
+        if (update.status === "IN_QUEUE") {
+          setGenerationStatus("Waiting in queue...");
+        } else if (update.status === "IN_PROGRESS") {
+          const lastLog = update.logs?.[update.logs.length - 1];
+          setGenerationStatus(lastLog?.message || "Generating your look...");
         }
-      );
+      };
+
+      // If we're using a generated image, use the URL directly
+      if (isUsingGeneratedImage && currentImageUrl) {
+        tryOnResult = await generateTryOnFromUrl(
+          {
+            imageUrl: currentImageUrl,
+            clothingItems: selectedClothingFiles,
+          },
+          onQueueUpdate
+        );
+      } else if (userPhoto) {
+        // Use the original user photo file
+        tryOnResult = await generateTryOn(
+          {
+            userPhoto,
+            clothingItems: selectedClothingFiles,
+          },
+          onQueueUpdate
+        );
+      } else {
+        throw new Error("No image available for generation");
+      }
 
       setResult(tryOnResult);
       setGenerationStatus(null);
+
+      // Update current image to the generated one
+      setCurrentImageUrl(tryOnResult.imageUrl);
+      setIsUsingGeneratedImage(true);
+
+      // Save to gallery
+      saveToGallery(tryOnResult.imageUrl);
+      setGallery(loadGallery());
+
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to generate image");
       setGenerationStatus(null);
     } finally {
       setIsGenerating(false);
     }
-  }, [userPhoto, selectedItemIds, wardrobeItems]);
+  }, [userPhoto, selectedItemIds, wardrobeItems, isUsingGeneratedImage, currentImageUrl]);
 
   const value: TryOnContextValue = {
     userPhoto,
     userPhotoPreview,
+    currentImageUrl,
+    isUsingGeneratedImage,
     wardrobeItems,
     selectedItemIds,
     isGenerating,
@@ -241,11 +330,15 @@ export function TryOnProvider({ children }: { children: ReactNode }) {
     error,
     hasSelectionChanged,
     isLoading,
+    gallery,
     setUserPhoto,
     addWardrobeItems,
     removeWardrobeItem,
     toggleItemSelection,
     generate,
+    resetToOriginal,
+    refreshGallery,
+    setGalleryImageAsBase,
     canGenerate,
   };
 
