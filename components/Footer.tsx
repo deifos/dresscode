@@ -15,12 +15,18 @@ export function Footer() {
                 </Link>
                 <span className="text-neutral-200">•</span>built by
                 <Link
-                    className="flex items-center gap-1 text-neutral-400 hover:text-neutral-600 transition-colors"
+                    className="flex items-center gap-1.5 text-neutral-400 hover:text-neutral-600 transition-colors"
                     href="https://x.com/deifosv"
                     target="_blank"
                     title="Find me on X"
                 >
-                    Find me on <XIcon className="w-3 h-3" />
+                    <img
+                        src="/vlad-pfp.jpg"
+                        alt="Vlad"
+                        className="w-5 h-5 rounded-full object-cover"
+                    />
+                    <span>Vlad</span>
+                    <XIcon className="w-3 h-3" />
                 </Link>
                 <span className="text-neutral-200">•</span>
                 <Link
