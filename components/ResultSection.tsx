@@ -207,7 +207,7 @@ export function ResultSection() {
         <div className="flex flex-col gap-5">
             <div className="space-y-4 flex-1 flex flex-col">
                 <div className="flex items-center justify-between">
-                    <h3 className="text-lg font-semibold text-neutral-900">
+                    <h3 className="text-sm md:text-lg font-semibold text-neutral-900">
                         Your AI Try-On
                     </h3>
                     <div className="flex items-center gap-2">
@@ -223,10 +223,8 @@ export function ResultSection() {
                                 <span className="hidden sm:inline">Reset</span>
                             </Button>
                         )}
-                        {/* Gallery - desktop only */}
-                        <div className="hidden md:block">
-                            <Gallery />
-                        </div>
+                        {/* Gallery */}
+                        <Gallery />
                         {/* Mobile wardrobe */}
                         <div className="md:hidden">
                             <MobileWardrobe />

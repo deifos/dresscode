@@ -38,7 +38,7 @@ export function MobileWardrobe() {
                 </DrawerHeader>
                 <div className="p-6 flex-1 overflow-y-auto bg-[#FDFBF7]">
                     <Tabs defaultValue="wardrobe" className="w-full">
-                        <TabsList className="grid w-full grid-cols-2 mb-8 bg-[#F3EFE7] p-1 rounded-xl h-12">
+                        <TabsList className="grid w-full grid-cols-2 mb-2 bg-[#F3EFE7] p-1 rounded-xl h-12">
                             <TabsTrigger
                                 value="wardrobe"
                                 className="flex items-center gap-2 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm transition-all"

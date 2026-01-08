@@ -65,13 +65,13 @@ export function UserPhotoUploader() {
             />
             <button
                 onClick={handleClick}
-                className="group relative aspect-square w-full max-w-[200px] overflow-hidden rounded-2xl bg-neutral-100 transition-all hover:ring-4 hover:ring-[#A68A64]/20 focus:outline-none focus:ring-4 focus:ring-[#A68A64]/40"
+                className="group relative aspect-[9/16] w-full max-w-[200px] overflow-hidden rounded-2xl bg-neutral-100 transition-all hover:ring-4 hover:ring-[#A68A64]/20 focus:outline-none focus:ring-4 focus:ring-[#A68A64]/40"
             >
                 {userPhotoPreview ? (
                     <img
                         src={userPhotoPreview}
                         alt="User"
-                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
+                        className="h-full w-full object-contain transition-transform duration-500 group-hover:scale-105"
                     />
                 ) : (
                     <div className="absolute inset-0 flex items-center justify-center bg-neutral-200 text-neutral-400">
