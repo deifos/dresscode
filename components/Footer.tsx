@@ -30,7 +30,7 @@ export function Footer() {
                 </Link>
                 <span className="text-neutral-200">•</span>
                 <Link
-                    className="flex items-center gap-1.5 text-neutral-700 hover:text-[#A68A64] transition-colors font-medium bg-neutral-100 hover:bg-neutral-200 px-2 py-1 rounded-md"
+                    className="hidden flex items-center gap-1.5 text-neutral-700 hover:text-[#A68A64] transition-colors font-medium bg-neutral-100 hover:bg-neutral-200 px-2 py-1 rounded-md"
                     href="https://github.com/deifos/picturemeai_nextjs"
                     target="_blank"
                     title="Clone this project"
